@@ -36,4 +36,37 @@ class LateControllerTester extends BaseUnitTest {
         $this->assertMethodCalled('getAllUsers');
         $this->assertInstanceOf(WebResponse::class, $response);
     }
+
+    public function tearDown(): void {
+        $_POST = [];
+        parent::tearDown();
+    }
+
+    public static function invalidExtensionDaysProvider(): array {
+        return [
+            'letters' => ['abc', 'Extensions must be a nonnegative integer'],
+            'negative' => ['-3', 'Extensions must be a nonnegative integer'],
+            'out of integer range' => ['2147483648', 'Extensions must be within the range of integer values'],
+        ];
+    }
+
+    /**
+     * @dataProvider invalidExtensionDaysProvider
+     */
+    public function testUpdateExtensionRejectsInvalidDays(string $days, string $expected_error): void {
+        $core = $this->createMockCore([], [], [
+            'getUsersById' => [$this->createMock(User::class)],
+            'updateExtensions' => null,
+        ]);
+        $controller = new LateController($core);
+        $_POST['g_id'] = 'hw1';
+        $_POST['user_id'] = 'student';
+        $_POST['late_days'] = $days;
+
+        $response = $controller->updateExtension();
+
+        $this->assertSame('fail', $response->json_response->json['status']);
+        $this->assertSame($expected_error, $response->json_response->json['message']);
+        $this->assertFalse($this->mocked_methods['updateExtensions']);
+    }
 }
