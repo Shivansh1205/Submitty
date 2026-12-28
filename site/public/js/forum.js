@@ -912,10 +912,11 @@ function showEditPostForm(post_id, thread_id, shouldEditThread, render_markdown,
                 $('#title').val(thread_title);
                 $('#thread_status').val(thread_status);
                 $('#lock_thread_date').val(thread_lock_date);
-                if (Date.parse(expiration) > new Date()) {
+                // The server sends no expiration for unpinned threads
+                if (expiration) {
                     $('#pin-expiration-date').show();
                 }
-                $('#expirationDate').val(expiration);
+                $('#expirationDate').val(expiration ?? '');
                 // Categories
                 $('.cat-buttons').removeClass('btn-selected');
                 $.each(categories_ids, (index, category_id) => {

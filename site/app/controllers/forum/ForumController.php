@@ -1043,7 +1043,11 @@ class ForumController extends AbstractController {
             }
 
             $expiration_input = filter_input(INPUT_POST, "expirationDate", FILTER_UNSAFE_RAW);
-            if ($expiration_input !== false) {
+            if ($expiration_input === "") {
+                // No expiration date means the thread is not pinned
+                $thread->setPinnedExpiration(DateUtils::parseDateTime('1900-01-01 00:00:00', $user->getUsableTimeZone()));
+            }
+            elseif ($expiration_input !== false) {
                 $thread->setPinnedExpiration(DateUtils::parseDateTime($expiration_input, $user->getUsableTimeZone()));
             }
             else {
@@ -1462,7 +1466,10 @@ class ForumController extends AbstractController {
                         return $x->getId();
                     })->toArray();
                     $output['thread_status'] = $result->getThread()->getStatus();
-                    $output['expiration'] = $result->getThread()->getPinnedExpiration()->format($this->core->getConfig()->getDateTimeFormat()->getFormat('forum'));
+                    // Unpinned threads store a 1900-01-01 placeholder, which shouldn't be shown as a date
+                    $output['expiration'] = $result->getThread()->isPinned()
+                        ? $result->getThread()->getPinnedExpiration()->format($this->core->getConfig()->getDateTimeFormat()->getFormat('forum'))
+                        : null;
                 }
                 return $this->core->getOutput()->renderJsonSuccess($output);
             }

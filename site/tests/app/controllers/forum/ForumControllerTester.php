@@ -3,14 +3,18 @@
 namespace tests\app\controllers\forum;
 
 use app\controllers\forum\ForumController;
+use app\entities\UserEntity;
 use app\entities\forum\Post;
+use app\entities\forum\Thread;
 use app\libraries\Core;
 use app\libraries\Output;
 use app\libraries\database\AbstractDatabase;
 use app\libraries\database\DatabaseQueries;
 use app\models\Config;
+use app\models\DateTimeFormat;
 use app\models\User;
 use app\repositories\forum\PostRepository;
+use Doctrine\Common\Collections\ArrayCollection;
 use tests\BaseUnitTest;
 
 class ForumControllerTester extends BaseUnitTest {
@@ -155,5 +159,67 @@ class ForumControllerTester extends BaseUnitTest {
 
         $this->expectExceptionMessage('post loaded');
         $controller->getSinglePost();
+    }
+
+    private function getEditThreadContent(Thread $thread): array {
+        $_POST = ['post_id' => '5', 'thread_id' => '7'];
+        $core = $this->createMockCore(
+            ['course_path' => sys_get_temp_dir()],
+            ['access_full_grading' => true],
+            [],
+            ['forum.modify_post']
+        );
+        $core->getConfig()->method('getDateTimeFormat')->willReturn(new DateTimeFormat($core, 'MDY'));
+        $core->method('buildCourseUrl')->willReturn('http://example.com/display_file');
+        $core->getOutput()->loadTwig();
+
+        $thread->method('getId')->willReturn(7);
+        $thread->method('getTitle')->willReturn('Thread title');
+        $thread->method('getStatus')->willReturn(0);
+        $thread->method('getLockDate')->willReturn(null);
+        $thread->method('getCategories')->willReturn(new ArrayCollection());
+
+        $author = $this->createMock(UserEntity::class);
+        $author->method('getId')->willReturn('instructor');
+
+        $post = $this->createMock(Post::class);
+        $post->method('getThread')->willReturn($thread);
+        $post->method('getAuthor')->willReturn($author);
+        $post->method('getContent')->willReturn('First post');
+        $post->method('getTimestamp')->willReturn(new \DateTime('2026-01-01 10:00:00'));
+        $post->method('isAnonymous')->willReturn(false);
+        $post->method('isRenderMarkdown')->willReturn(false);
+        $post->method('getAttachments')->willReturn(new ArrayCollection());
+
+        $repo = $this->createMock(PostRepository::class);
+        $repo->method('getPostDetail')->willReturn($post);
+        $core->getCourseEntityManager()->method('getRepository')->willReturn($repo);
+
+        (new ForumController($core))->getEditPostContent();
+
+        $response = json_decode($core->getOutput()->getOutput(), true);
+        $this->assertSame('success', $response['status']);
+        return $response['data'];
+    }
+
+    public function testGetEditPostContentOmitsExpirationForUnpinnedThread(): void {
+        $thread = $this->createMock(Thread::class);
+        $thread->method('isPinned')->willReturn(false);
+        $thread->method('getPinnedExpiration')->willReturn(new \DateTime('1900-01-01 00:00:00'));
+
+        $data = $this->getEditThreadContent($thread);
+
+        $this->assertArrayHasKey('expiration', $data);
+        $this->assertNull($data['expiration']);
+    }
+
+    public function testGetEditPostContentIncludesExpirationForPinnedThread(): void {
+        $thread = $this->createMock(Thread::class);
+        $thread->method('isPinned')->willReturn(true);
+        $thread->method('getPinnedExpiration')->willReturn(new \DateTime('2099-03-04 17:30:00'));
+
+        $data = $this->getEditThreadContent($thread);
+
+        $this->assertSame('3/4/2099 5:30 PM', $data['expiration']);
     }
 }
